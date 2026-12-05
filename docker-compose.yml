@@ -1,0 +1,86 @@
+# AmbuLink — API + PostgreSQL (prototype, environnement local)
+# Démarrage : docker compose up -d --build
+name: ambulink
+
+services:
+  # ----------------------------------------------------------------
+  # Base de données PostgreSQL : AUCUN port publié sur l'hôte
+  # ----------------------------------------------------------------
+  db:
+    image: postgres:17.12-alpine
+    restart: unless-stopped
+    environment:
+      # Superutilisateur : utilisé UNIQUEMENT pour initialiser le serveur
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER must be set in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      # Lus par db/init/01-create-app-user.sh au premier démarrage
+      APP_DB_USER: ${APP_DB_USER:?APP_DB_USER must be set in .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD must be set in .env}
+      APP_DB_NAME: ${APP_DB_NAME:?APP_DB_NAME must be set in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - backend
+    healthcheck:
+      # -h 127.0.0.1 : TCP. Pendant l'initialisation, PostgreSQL n'écoute que sur
+      # le socket Unix ; le service ne devient « healthy » qu'APRÈS le script d'init.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${APP_DB_USER}\" -d \"$${APP_DB_NAME}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # ----------------------------------------------------------------
+  # API FastAPI
+  # ----------------------------------------------------------------
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ambulink-api:0.1.0
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy   # attend que PostgreSQL soit réellement prêt
+        restart: true                # redémarre l'API si Compose redémarre la base
+    environment:
+      # Seules les variables dont l'API a besoin (pas le mot de passe superutilisateur)
+      DB_HOST: db                    # nom du service = nom DNS sur le réseau Docker
+      DB_PORT: 5432
+      APP_DB_USER: ${APP_DB_USER:?APP_DB_USER must be set in .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD must be set in .env}
+      APP_DB_NAME: ${APP_DB_NAME:?APP_DB_NAME must be set in .env}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ENABLE_DOCS: ${ENABLE_DOCS:-true}
+    ports:
+      # Publié uniquement sur la boucle locale du PC (pas sur le réseau Wi-Fi / LAN)
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    networks:
+      - backend
+    healthcheck:
+      # Pas de curl dans l'image slim : on utilise Python (déjà présent)
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    # Durcissement du conteneur
+    read_only: true                  # système de fichiers en lecture seule
+    tmpfs:
+      - /tmp                         # seul répertoire inscriptible (en mémoire)
+    cap_drop:
+      - ALL                          # aucune capacité Linux (port 8000 > 1024 : inutile)
+    security_opt:
+      - no-new-privileges:true       # interdit toute élévation de privilèges (setuid…)
+
+networks:
+  backend:
+    name: ambulink-backend
+    driver: bridge
+
+volumes:
+  pgdata:
+    name: ambulink-pgdata
