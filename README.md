@@ -1,12 +1,16 @@
-# AmbuLink — API de gestion d'ambulances (ING-06, Partie 1)
+# AmbuLink — API de gestion d'ambulances (ING-06)
 
 Une API REST conteneurisée de gestion d'une flotte d'ambulances, réalisée dans le
 cadre de l'évaluation technique pour le stage de fin d'études chez AmbuLink
 (**ING-06 — Cloud-Native Platform for 500+ Ambulances**).
 
-Ce dépôt couvre **uniquement la Partie 1** : l'API, sa base de données PostgreSQL
-et la configuration Docker Compose. Le plan de déploiement d'une page est un
-livrable distinct.
+Ce dépôt couvre les deux parties de l'évaluation :
+
+- **Partie 1 — implémentée :** l'API, sa base de données PostgreSQL et la
+  configuration Docker Compose (code sur la branche `feature/ambulance-api`).
+- **Partie 2 — proposition d'architecture :** un plan de déploiement cloud-native
+  d'une page ([`docs/deployment-plan.pdf`](docs/deployment-plan.pdf)), décrit au §15.
+  Rien de ce plan n'est déployé.
 
 > **Données fictives uniquement.** Aucune donnée réelle de véhicule, de patient ou médicale n'est utilisée dans ce projet.
 
@@ -28,6 +32,7 @@ livrable distinct.
 12. [Développement local et exigences de production](#12-développement-local-et-exigences-de-production)
 13. [Limites connues](#13-limites-connues)
 14. [Structure du projet](#14-structure-du-projet)
+15. [Plan de déploiement (Partie 2)](#15-plan-de-déploiement-partie-2)
 
 ---
 
@@ -35,14 +40,14 @@ livrable distinct.
 
 L'API gère des ambulances possédant les attributs suivants :
 
-| Champ                 | Type      | Remarques                                                         |
-|-----------------------|-----------|-------------------------------------------------------------------|
-| `id`                  | entier    | Généré par PostgreSQL                                              |
-| `registration_number` | texte     | Unique, 4 à 20 caractères, lettres/chiffres/tirets, stocké en majuscules |
-| `status`              | énumération | `AVAILABLE`, `BUSY` ou `MAINTENANCE` (par défaut `AVAILABLE`)    |
-| `city`                | texte     | 2 à 100 caractères                                                 |
-| `created_at`          | horodatage | UTC, défini par PostgreSQL                                        |
-| `updated_at`          | horodatage | UTC, mis à jour à chaque modification                             |
+| Champ                 | Type        | Remarques                                                                |
+|-----------------------|-------------|--------------------------------------------------------------------------|
+| `id`                  | entier      | Généré par PostgreSQL                                                    |
+| `registration_number` | texte       | Unique, 4 à 20 caractères, lettres/chiffres/tirets, stocké en majuscules |
+| `status`              | énumération | `AVAILABLE`, `BUSY` ou `MAINTENANCE` (par défaut `AVAILABLE`)            |
+| `city`                | texte       | 2 à 100 caractères                                                       |
+| `created_at`          | horodatage  | UTC, défini par PostgreSQL                                               |
+| `updated_at`          | horodatage  | UTC, mis à jour à chaque modification                                    |
 
 Objectifs principaux : une sémantique HTTP correcte, une validation stricte des
 entrées, une intégrité garantie par la base de données, la persistance des
@@ -90,17 +95,17 @@ Requête HTTP
 
 ## 3. Technologies utilisées
 
-| Composant            | Version                       | Rôle                                      |
-|----------------------|-------------------------------|-------------------------------------------|
-| Python               | 3.12.16 (image `slim-trixie`) | Environnement d'exécution                 |
-| FastAPI              | 0.165.2                       | Framework web, OpenAPI / Swagger UI       |
-| Uvicorn              | 0.55.0                        | Serveur ASGI                              |
-| Pydantic / pydantic-settings | 2.x / 2.16.4          | Validation et configuration               |
-| SQLAlchemy           | 2.1.10                        | ORM et pool de connexions                 |
-| psycopg (binary)     | 3.3.9                         | Pilote PostgreSQL                         |
-| PostgreSQL           | 17.12 (image Alpine)          | Base de données relationnelle             |
-| pytest / httpx2      | 9.2.0 / 2.18.0                | Tests automatisés (développement uniquement) |
-| Docker / Compose     | Engine 29.x / Compose v5.x    | Conteneurisation (versions utilisées pendant le développement) |
+| Composant                    | Version                       | Rôle                                         |
+|------------------------------|-------------------------------|----------------------------------------------|
+| Python                       | 3.12.16 (image `slim-trixie`) | Environnement d'exécution                    |
+| FastAPI                      | 0.165.2                       | Framework web, OpenAPI / Swagger UI          |
+| Uvicorn                      | 0.55.0                        | Serveur ASGI                                 |
+| Pydantic / pydantic-settings | 2.x / 2.16.4                  | Validation et configuration                  |
+| SQLAlchemy                   | 2.1.10                        | ORM et pool de connexions                    |
+| psycopg (binary)             | 3.3.9                         | Pilote PostgreSQL                            |
+| PostgreSQL                   | 17.12 (image Alpine)          | Base de données relationnelle                |
+| pytest / httpx2              | 9.2.0 / 2.18.0                | Tests automatisés (développement uniquement) |
+| Docker / Compose             | Engine 29.x / Compose v5.x    | Conteneurisation (versions utilisées pendant le développement) |
 
 Les dépendances d'exécution sont épinglées dans `requirements.txt` ; les outils
 de test sont épinglés séparément dans `requirements-dev.txt` et **ne sont pas**
@@ -145,19 +150,19 @@ de passe robustes :
 python -c "import secrets; print(secrets.token_urlsafe(24))"
 ```
 
-| Variable            | Utilisée par | Description                                                    |
-|---------------------|--------------|----------------------------------------------------------------|
-| `POSTGRES_USER`     | db           | Superutilisateur d'initialisation (jamais utilisé par l'API)   |
-| `POSTGRES_PASSWORD` | db           | Mot de passe du superutilisateur                               |
-| `POSTGRES_DB`       | db           | Base de données d'initialisation                               |
-| `APP_DB_USER`       | db, api      | Utilisateur applicatif dédié (créé par `db/init/`)             |
-| `APP_DB_PASSWORD`   | db, api      | Mot de passe de l'utilisateur applicatif                       |
-| `APP_DB_NAME`       | db, api      | Base de données de l'application                               |
-| `DB_HOST`, `DB_PORT`| api          | Remplacées par `db:5432` dans Docker Compose                   |
-| `ENVIRONMENT`       | api          | `development` ou `production`                                  |
-| `LOG_LEVEL`         | api          | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`                |
-| `ENABLE_DOCS`       | api          | Expose `/docs`, `/redoc` et `/openapi.json`                    |
-| `API_PORT`          | compose      | Port de l'API sur l'hôte (lié à `127.0.0.1`)                   |
+| Variable             | Utilisée par | Description                                                  |
+|----------------------|--------------|--------------------------------------------------------------|
+| `POSTGRES_USER`      | db           | Superutilisateur d'initialisation (jamais utilisé par l'API) |
+| `POSTGRES_PASSWORD`  | db           | Mot de passe du superutilisateur                             |
+| `POSTGRES_DB`        | db           | Base de données d'initialisation                             |
+| `APP_DB_USER`        | db, api      | Utilisateur applicatif dédié (créé par `db/init/`)           |
+| `APP_DB_PASSWORD`    | db, api      | Mot de passe de l'utilisateur applicatif                     |
+| `APP_DB_NAME`        | db, api      | Base de données de l'application                             |
+| `DB_HOST`, `DB_PORT` | api          | Remplacées par `db:5432` dans Docker Compose                 |
+| `ENVIRONMENT`        | api          | `development` ou `production`                                |
+| `LOG_LEVEL`          | api          | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`              |
+| `ENABLE_DOCS`        | api          | Expose `/docs`, `/redoc` et `/openapi.json`                  |
+| `API_PORT`           | compose      | Port de l'API sur l'hôte (lié à `127.0.0.1`)                 |
 
 > Le vrai fichier `.env` est listé dans `.gitignore` et ne doit jamais être commité.
 > L'utilisateur applicatif n'est créé **qu'au premier démarrage** sur un volume
@@ -201,29 +206,29 @@ docker compose down -v            # ⚠ supprime aussi le volume et toutes les d
 
 ## 7. Endpoints de l'API
 
-| Méthode  | Chemin                        | Description                                | Succès | Erreurs   |
-|----------|-------------------------------|--------------------------------------------|--------|-----------|
-| `GET`    | `/health`                     | *Liveness* : le processus API répond       | 200    | —         |
-| `GET`    | `/ready`                      | *Readiness* : la base est joignable        | 200    | 503       |
-| `GET`    | `/ambulances?skip=0&limit=20` | Liste paginée des ambulances (triée par id)| 200    | 422       |
-| `GET`    | `/ambulances/{id}`            | Détail d'une ambulance                     | 200    | 404, 422  |
-| `POST`   | `/ambulances`                 | Enregistrer une ambulance                  | 201    | 409, 422  |
-| `PUT`    | `/ambulances/{id}/status`     | Remplacer le statut d'une ambulance        | 200    | 404, 422  |
-| `DELETE` | `/ambulances/{id}`            | Supprimer une ambulance                    | 204    | 404, 422  |
+| Méthode  | Chemin                        | Description                                 | Succès | Erreurs  |
+|----------|-------------------------------|---------------------------------------------|--------|----------|
+| `GET`    | `/health`                     | *Liveness* : le processus API répond        | 200    | —        |
+| `GET`    | `/ready`                      | *Readiness* : la base est joignable         | 200    | 503      |
+| `GET`    | `/ambulances?skip=0&limit=20` | Liste paginée des ambulances (triée par id) | 200    | 422      |
+| `GET`    | `/ambulances/{id}`            | Détail d'une ambulance                      | 200    | 404, 422 |
+| `POST`   | `/ambulances`                 | Enregistrer une ambulance                   | 201    | 409, 422 |
+| `PUT`    | `/ambulances/{id}/status`     | Remplacer le statut d'une ambulance         | 200    | 404, 422 |
+| `DELETE` | `/ambulances/{id}`            | Supprimer une ambulance                     | 204    | 404, 422 |
 
 **Codes de statut utilisés**
 
-| Code | Signification dans cette API                                             |
-|------|--------------------------------------------------------------------------|
-| 200  | Succès avec un corps de réponse                                          |
-| 201  | Créé ; l'en-tête `Location` indique l'adresse de la nouvelle ressource   |
-| 204  | Supprimé ; pas de corps de réponse                                       |
-| 404  | Identifiant d'ambulance inconnu                                          |
-| 405  | Méthode non autorisée (par ex. `PATCH` sur `/status`, voir §11)          |
-| 409  | Immatriculation déjà existante (sans distinction de casse)               |
-| 422  | Corps, paramètre de chemin ou de requête invalide                        |
-| 500  | Erreur inattendue — message générique, détails uniquement dans les logs  |
-| 503  | Base de données indisponible — message générique, détails dans les logs  |
+| Code | Signification dans cette API                                            |
+|------|-------------------------------------------------------------------------|
+| 200  | Succès avec un corps de réponse                                         |
+| 201  | Créé ; l'en-tête `Location` indique l'adresse de la nouvelle ressource  |
+| 204  | Supprimé ; pas de corps de réponse                                      |
+| 404  | Identifiant d'ambulance inconnu                                         |
+| 405  | Méthode non autorisée (par ex. `PATCH` sur `/status`, voir §11)         |
+| 409  | Immatriculation déjà existante (sans distinction de casse)              |
+| 422  | Corps, paramètre de chemin ou de requête invalide                       |
+| 500  | Erreur inattendue — message générique, détails uniquement dans les logs |
+| 503  | Base de données indisponible — message générique, détails dans les logs |
 
 **Pagination :** `skip` ≥ 0 (par défaut 0), `limit` entre 1 et 100 (par défaut 20).
 Les réponses incluent `total`, ce qui permet au client de calculer le nombre de pages.
@@ -376,19 +381,19 @@ idempotence et persistance ; protection contre le *mass assignment* ; `405` sur
 
 ### 9.2 Liste de vérification
 
-| À vérifier                                  | Commande                                                                 |
-|---------------------------------------------|--------------------------------------------------------------------------|
-| Construction de l'image                     | `docker compose build`                                                   |
-| Démarrage des conteneurs                    | `docker compose up -d --build`                                           |
-| État de santé des conteneurs                | `docker compose ps` → les deux en `(healthy)`                            |
-| Disponibilité de l'API                      | `curl -i http://127.0.0.1:8000/health`                                   |
-| Connexion à la base de données              | `curl -i http://127.0.0.1:8000/ready`                                    |
-| Opérations CRUD                             | Swagger UI, ou les exemples du §8                                        |
-| Persistance après recréation des conteneurs | `docker compose down && docker compose up -d`, puis `curl -s http://127.0.0.1:8000/ambulances` |
-| Base non exposée sur l'hôte                 | `docker compose ps` affiche `5432/tcp` sans `->` ; une connexion à `127.0.0.1:5432` échoue |
-| L'API n'a pas accès au mot de passe superutilisateur | `docker compose exec api printenv \| grep POSTGRES` → aucune sortie |
-| Logs                                        | `docker compose logs -f api` / `docker compose logs db`                  |
-| Tests automatisés                           | `python -m pytest -v`                                                    |
+| À vérifier                                           | Commande                                                                 |
+|------------------------------------------------------|--------------------------------------------------------------------------|
+| Construction de l'image                              | `docker compose build`                                                   |
+| Démarrage des conteneurs                             | `docker compose up -d --build`                                           |
+| État de santé des conteneurs                         | `docker compose ps` → les deux en `(healthy)`                            |
+| Disponibilité de l'API                               | `curl -i http://127.0.0.1:8000/health`                                   |
+| Connexion à la base de données                       | `curl -i http://127.0.0.1:8000/ready`                                    |
+| Opérations CRUD                                      | Swagger UI, ou les exemples du §8                                        |
+| Persistance après recréation des conteneurs          | `docker compose down && docker compose up -d`, puis `curl -s http://127.0.0.1:8000/ambulances` |
+| Base non exposée sur l'hôte                          | `docker compose ps` affiche `5432/tcp` sans `->` ; une connexion à `127.0.0.1:5432` échoue |
+| L'API n'a pas accès au mot de passe superutilisateur | `docker compose exec api printenv \| grep POSTGRES` → aucune sortie      |
+| Logs                                                 | `docker compose logs -f api` / `docker compose logs db`                  |
+| Tests automatisés                                    | `python -m pytest -v`                                                    |
 
 ---
 
@@ -472,6 +477,8 @@ production nécessiterait en plus :
 | Observabilité | `docker compose logs` | Logs structurés et centralisés, métriques, alertes |
 | Capacité | **Aucun test de charge** | Tests de charge avant toute affirmation de capacité |
 
+Ces exigences sont détaillées dans le plan de déploiement de la Partie 2 (§15).
+
 ---
 
 ## 13. Limites connues
@@ -512,6 +519,10 @@ ambulink-pfe-ing06/
 ├── db/
 │   └── init/
 │       └── 01-create-app-user.sh   # Crée l'utilisateur dédié (premier démarrage uniquement)
+├── docs/
+│   ├── deployment-plan.pdf  # Partie 2 : plan de déploiement (1 page A4)
+│   ├── deployment-plan.md   # Source modifiable du plan
+│   └── architecture.svg     # Schéma d'architecture affiché par le plan
 ├── scripts/
 │   └── seed.py              # Chargement idempotent de données fictives
 ├── tests/
@@ -528,6 +539,9 @@ ambulink-pfe-ing06/
 └── README.md
 ```
 
+> Le code (Partie 1) se trouve sur la branche `feature/ambulance-api` ; le
+> README et le dossier `docs/` (Partie 2) se trouvent sur `main`.
+
 **Différences avec la structure suggérée, et pourquoi**
 
 - `db/init/` — crée un rôle de base de données dédié, non superutilisateur (moindre privilège).
@@ -535,3 +549,38 @@ ambulink-pfe-ing06/
 - `requirements-dev.txt` — garde les outils de test hors de l'image de production.
 - `.gitattributes` — empêche les fins de ligne Windows (CRLF) de casser le script
   shell dans le conteneur Linux.
+- `docs/` — contient le livrable de la Partie 2 et sa source.
+
+---
+
+## 15. Plan de déploiement (Partie 2)
+
+> **Proposition d'architecture future — non implémentée.** Aucune ressource AWS,
+> aucun cluster Kubernetes ni aucun pipeline n'a été créé. Toutes les valeurs
+> chiffrées (réplicas, seuils, RPO/RTO) sont des hypothèses à valider.
+
+- **Document :** [`docs/deployment-plan.pdf`](docs/deployment-plan.pdf) (une page A4)
+- **Source modifiable :** [`docs/deployment-plan.md`](docs/deployment-plan.md)
+
+Le plan couvre les quatre domaines demandés :
+
+1. **Environnements de déploiement** — DEV (Docker Compose existant), STAGING et
+   PROD sur Amazon EKS, isolés dans des comptes AWS distincts ; livraison avec
+   Jenkins, Trivy, Amazon ECR, Helm et Terraform.
+2. **Scalabilité et haute disponibilité** — pods FastAPI répartis sur 3 zones de
+   disponibilité avec autoscaling (HPA), Application Load Balancer en HTTPS,
+   Amazon RDS PostgreSQL Multi-AZ.
+3. **Supervision et alertes** — Prometheus, Grafana, Alertmanager et Loki.
+4. **Sauvegarde et reprise** — sauvegardes automatiques RDS avec restauration à un
+   instant donné (PITR), rétention de 30 jours, objectifs proposés RPO 5 min et
+   RTO 30 min.
+
+**Lien avec la Partie 1 :** le plan réutilise directement les endpoints existants
+`/health` (sonde liveness) et `/ready` (sonde readiness), ainsi que le
+durcissement déjà en place (utilisateur non-root, système de fichiers en lecture
+seule, configuration par variables d'environnement).
+
+**Évolutions de l'application nécessaires avant la production**, non
+implémentées : exposition de métriques (`/metrics`), logs structurés,
+migrations Alembic, authentification et limitation de débit, puis tests de
+charge pour valider la capacité.
